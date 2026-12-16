@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -106,14 +105,6 @@ class Hub:
                 if self.stopping:
                     raise HubScanInterrupted
                 return await scan(self.transport, start, end, progress)
-            except asyncio.CancelledError as error:
-                # A cancelled request Future is different from cancelling this scan task.
-                if not asyncio.current_task().cancelling():
-                    if self.stopping:
-                        raise HubScanInterrupted from error
-                    if self.transport.closed:
-                        raise OfflineError("Transport closed") from error
-                raise
             except OfflineError as error:
                 if self.stopping:
                     raise HubScanInterrupted from error

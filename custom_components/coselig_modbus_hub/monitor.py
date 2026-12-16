@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -265,6 +266,10 @@ async def websocket_manual(
         await hub.transport.submit_manual(request)
     except TimeoutError:
         connection.send_error(msg["id"], "timeout", "Manual operation timed out")
+    except asyncio.QueueFull:
+        connection.send_error(
+            msg["id"], "queue_full", "Command queue is full; try again shortly"
+        )
     except (ConnectionError, ProtocolError, ValueError) as error:
         connection.send_error(msg["id"], "manual_failed", str(error))
     else:

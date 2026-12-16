@@ -128,10 +128,6 @@ class Transport:
         self._loss_reported = False
 
     @property
-    def closed(self) -> bool:
-        return self._closed
-
-    @property
     def connected(self) -> bool:
         return self._writer is not None and not self._writer.is_closing()
 
@@ -541,8 +537,15 @@ class Transport:
                     if not item.future.done():
                         item.future.set_exception(error)
             except asyncio.CancelledError:
-                item.future.cancel()
+                self._fail_closed(item)
                 raise
+
+    @staticmethod
+    def _fail_closed(item: Pending) -> None:
+        """Report Transport shutdown as OfflineError, not as caller cancellation."""
+        if not item.future.done():
+            item.future.set_exception(OfflineError("Transport closed"))
+            item.future.exception()  # Mark retrieved even if no caller awaits it.
 
     async def close(self) -> None:
         self._closed = True
@@ -552,7 +555,7 @@ class Transport:
             await asyncio.gather(self._worker, return_exceptions=True)
             self._worker = None
         for item in [*self._controls.values(), *self._polls]:
-            item.future.cancel()
+            self._fail_closed(item)
         self._controls.clear()
         self._polls.clear()
         self._idle.set()

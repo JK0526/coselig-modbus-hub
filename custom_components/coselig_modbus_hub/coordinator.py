@@ -302,7 +302,13 @@ class Coordinator(DataUpdateCoordinator[dict[int, DeviceState]]):
                 continue
             self._schedule_wake.clear()
             started = asyncio.get_running_loop().time()
-            await self.async_poll_round(background=True)
+            try:
+                await self.async_poll_round(background=True)
+            except Exception:
+                # An unexpected bug in one round must not end background polling.
+                _LOGGER.exception("Background poll round failed")
+                await asyncio.sleep(self.next_backoff())
+                continue
             if not self.gateway_available or self._stream_reset_pending:
                 continue
             remaining = self.poll_interval - (

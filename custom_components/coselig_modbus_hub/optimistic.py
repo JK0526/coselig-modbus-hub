@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
+from .protocol import DeviceException
 from .transport import Pending
 
 
@@ -31,15 +32,18 @@ class OptimisticValue[T]:
         sequence = self._sequence
         self._pending[sequence] = value
 
-        def settle(_future: asyncio.Future[bytes | None]) -> None:
+        def settle(future: asyncio.Future[bytes | None]) -> None:
             if sequence not in self._pending:
                 return
             before = self.value
             del self._pending[sequence]
             # A validated echo confirms the write. A sent write with no valid echo
             # is uncertain, so keep its estimate until a poll can reconcile it.
-            # Superseded, rejected and cancelled-before-send writes never reach TX.
-            if item.sent:
+            # Superseded, refused and cancelled-before-send writes never reach TX.
+            # Exception codes 1-3 are an explicit refusal: nothing was executed.
+            error = None if future.cancelled() else future.exception()
+            refused = isinstance(error, DeviceException) and error.code in (1, 2, 3)
+            if item.sent and not refused:
                 self._base = value
                 self._pending = {
                     token: pending

@@ -532,3 +532,34 @@ async def test_manual_admission_does_not_count_as_slave_failure(gateway, coordin
     assert coordinator.gateway_available
     gateway.release.set()
     await manual
+
+
+async def test_loop_survives_unexpected_poll_exception(coordinator, caplog):
+    calls = []
+
+    async def poll(*, background=False):
+        calls.append(background)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        coordinator._closed = True
+
+    with (
+        patch.object(coordinator, "async_poll_round", new=poll),
+        patch(
+            "custom_components.coselig_modbus_hub.coordinator.asyncio.sleep",
+            new=AsyncMock(),
+        ) as sleep,
+    ):
+        await coordinator._loop()
+    assert calls == [True, True]
+    sleep.assert_awaited_once_with(1)
+    assert "Background poll round failed" in caplog.text
+
+
+async def test_loop_never_swallows_cancellation(coordinator):
+    async def poll(*, background=False):
+        raise asyncio.CancelledError
+
+    with patch.object(coordinator, "async_poll_round", new=poll):
+        with pytest.raises(asyncio.CancelledError):
+            await coordinator._loop()

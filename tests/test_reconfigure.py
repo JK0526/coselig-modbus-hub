@@ -15,7 +15,6 @@ async def test_reconfigure_preserves_identity(hass, entry):
             new=AsyncMock(
                 side_effect=[
                     GatewayError(),
-                    ValueError(),
                     {"host": "new.local", "port": 503},
                 ]
             ),

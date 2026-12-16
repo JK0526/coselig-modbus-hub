@@ -12,7 +12,7 @@ import pytest
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.coselig_modbus_hub.config_flow import (
-    MODEL_LABELS,
+    MODEL_TEXT,
     ConfigFlow,
     CoseligOptionsFlow,
     valid_host,
@@ -27,16 +27,17 @@ from custom_components.coselig_modbus_hub.scanner import Confidence, ScanResult,
 from custom_components.coselig_modbus_hub.transport import GatewayError, Transport
 
 
-def test_model_labels_use_coselig_names_without_legacy_aliases():
-    assert MODEL_LABELS == {
-        Model.P404: "P404 — 4 路 PWM 調光器",
-        Model.P210: "P210 — 2 路 PWM 調光器",
-        Model.R410: "R410 — 4 路 Relay",
+def test_model_text_uses_coselig_names_without_legacy_aliases():
+    assert MODEL_TEXT == {
+        Model.P404: ("4 路 PWM 調光器", "4-channel PWM dimmer"),
+        Model.P210: ("2 路 PWM 調光器", "2-channel PWM dimmer"),
+        Model.R410: ("4 路繼電器（Relay）", "4-channel relay"),
     }
 
 
 @pytest.fixture
 def flow(hass):
+    hass.config.language = "zh-Hant"
     result = ConfigFlow()
     result.hass = hass
     result.handler = DOMAIN
@@ -47,6 +48,7 @@ def flow(hass):
 
 @pytest.fixture
 def options(hass, entry):
+    hass.config.language = "zh-Hant"
     result = CoseligOptionsFlow()
     result.hass = hass
     result.handler = entry.entry_id
@@ -54,12 +56,16 @@ def options(hass, entry):
     return result
 
 
-def _choices(result, key):
+def _selector(result, key):
     return next(
-        item.config["options"]
+        item
         for schema_key, item in result["data_schema"].schema.items()
         if schema_key.schema == key
     )
+
+
+def _choices(result, key):
+    return _selector(result, key).config["options"]
 
 
 def _translation_strings(value):
@@ -76,7 +82,7 @@ def _translation_placeholders(value):
 
 async def _options_ready(options):
     result = await options.async_step_init()
-    assert result["menu_options"] == ["device_management", "communication"]
+    assert result["menu_options"] == ["add_device", "manage_devices", "polling"]
     return result
 
 
@@ -182,7 +188,11 @@ async def test_initial_add_flow_has_summary_before_create_and_p404_default(flow)
     ):
         result = await flow.async_step_user({"host": "test", "port": 502})
         assert result["step_id"] == "setup_devices"
-        assert result["menu_options"] == ["search_modbus", "add_s402"]
+        assert result["menu_options"] == [
+            "search_modbus",
+            "add_s402",
+            "create_gateway_only",
+        ]
         scanner.assert_not_awaited()
         assert (await flow.async_step_search_modbus())["step_id"] == "scan_range"
         result = await flow.async_step_scan_range({"scan_start": 51, "scan_end": 80})
@@ -190,16 +200,15 @@ async def test_initial_add_flow_has_summary_before_create_and_p404_default(flow)
         await flow._scan_task
         assert (await flow.async_step_scan())["step_id"] == "scan_result"
         assert _choices(await flow.async_step_scan_result(), "devices") == [
-            {"value": "63", "label": "Slave 63"},
-            {"value": "70", "label": "Slave 70"},
+            {"value": "63", "label": "Slave 63 · R410 繼電器模組"},
+            {"value": "70", "label": "Slave 70 · P404 調光器（高可信度）"},
         ]
         result = await flow.async_step_scan_result({"devices": ["63", "70"]})
         assert result["step_id"] == "model"
         assert [device.model for device in flow._working_devices] == [Model.R410]
         assert result["data_schema"]({})["model"] == "p404"
-        labels = [item["label"] for item in _choices(result, "model")]
-        assert "P404 — 4 路 PWM 調光器" in labels
-        assert "P210 — 2 路 PWM 調光器" in labels
+        assert _choices(result, "model") == ["p404", "p210"]
+        assert _selector(result, "model").config["translation_key"] == "model"
         assert "可信度：高" in result["description_placeholders"]["model_reason"]
         result = await flow.async_step_model({"model": "p404"})
         assert result["step_id"] == "groups"
@@ -222,7 +231,11 @@ async def test_initial_s402_flow_creates_s402_only_entry_without_scanning(
 ):
     flow._gateway = {"host": "test", "port": 502}
     result = await flow.async_step_setup_devices()
-    assert result["menu_options"] == ["search_modbus", "add_s402"]
+    assert result["menu_options"] == [
+        "search_modbus",
+        "add_s402",
+        "create_gateway_only",
+    ]
     with patch(
         "custom_components.coselig_modbus_hub.config_flow.scan",
         new=AsyncMock(side_effect=AssertionError("S402 setup must not scan")),
@@ -255,7 +268,10 @@ async def test_s402_id_form_rejects_invalid_range(flow, device_id, error):
 async def test_s402_initial_cancel_never_creates_entry(flow):
     flow._gateway = {"host": "test", "port": 502}
     await flow.async_step_add_s402({"s402_id": 7})
-    assert (await flow.async_step_cancel_s402())["reason"] == "user_cancelled"
+    result = await flow.async_step_cancel_s402()
+    assert result["step_id"] == "setup_devices"
+    assert flow._s402_pending_id is None
+    assert "options" not in result
 
 
 async def test_add_s402_rejects_duplicate_id_and_existing_slave_one(
@@ -284,8 +300,10 @@ async def test_s402_reserves_scanned_slave_one_but_allows_same_id_as_device(
     options._found = [1, 51]
     options._detections = {1: ScanResult(1), 51: ScanResult(51)}
     result = await options.async_step_scan_result()
-    assert _choices(result, "devices") == [{"value": "51", "label": "Slave 51"}]
-    assert "Slave #1 is reserved" in result["description_placeholders"]["reserved"]
+    assert _choices(result, "devices") == [
+        {"value": "51", "label": "Slave 51 · 需確認型號"}
+    ]
+    assert "Slave #1 為保留地址" in result["description_placeholders"]["reserved"]
     rejected = await options.async_step_scan_result({"devices": ["1"]})
     assert rejected["errors"] == {"base": "reserved_slave_one"}
     options._working_devices = [Device(51, Model.P404)]
@@ -311,11 +329,10 @@ async def test_s402_options_add_remove_confirmation_and_unknown_option_preservat
     }
     hass.config_entries.async_update_entry(entry, options=original)
     await _options_ready(options)
-    await options.async_step_device_management()
     assert (await options.async_step_add_device())["menu_options"] == [
         "search_modbus",
         "add_s402",
-        "back_to_device_management",
+        "back_to_options",
     ]
     summary = await options.async_step_add_s402({"s402_id": 12})
     assert summary["step_id"] == "s402_summary"
@@ -360,10 +377,8 @@ async def test_remove_s402_empty_state_has_return_menu(options, entry, hass):
     result = await options.async_step_manage_devices()
     assert result["step_id"] == "manage_devices_empty"
     assert result["description_placeholders"] is None
-    assert result["menu_options"] == ["back_to_device_management"]
-    assert (await options.async_step_back_to_device_management())["step_id"] == (
-        "device_management"
-    )
+    assert result["menu_options"] == ["back_to_options"]
+    assert (await options.async_step_back_to_options())["step_id"] == "init"
     assert entry.options == original
 
 
@@ -383,7 +398,7 @@ async def test_remove_s402_empty_state_has_return_menu(options, entry, hass):
             "Select the device you want to manage.",
             "Installed devices",
             "No devices are configured.",
-            "Back to previous step",
+            "Back to settings",
         ),
         (
             "translations/en.json",
@@ -391,7 +406,7 @@ async def test_remove_s402_empty_state_has_return_menu(options, entry, hass):
             "Select the device you want to manage.",
             "Installed devices",
             "No devices are configured.",
-            "Back to previous step",
+            "Back to settings",
         ),
         (
             "translations/zh-Hant.json",
@@ -399,7 +414,7 @@ async def test_remove_s402_empty_state_has_return_menu(options, entry, hass):
             "選擇要管理的裝置。",
             "已安裝裝置",
             "尚未設定任何裝置。",
-            "返回上一層",
+            "返回設定",
         ),
     ],
 )
@@ -424,7 +439,7 @@ def test_manage_device_translation_steps_use_only_static_text(
         assert all(
             "{" not in text and "}" not in text for text in _translation_strings(step)
         )
-    assert empty["menu_options"]["back_to_device_management"] == expected_back_label
+    assert empty["menu_options"]["back_to_options"] == expected_back_label
 
 
 @pytest.mark.parametrize(
@@ -451,14 +466,12 @@ def test_device_oriented_options_pages_have_static_titles_and_matching_descripti
         }
     )
     device_oriented_steps = {
-        "device_management",
         "add_device",
         "manage_devices",
         "manage_devices_empty",
         "device_menu",
         "s402_device_management",
         "r410_output_configuration",
-        "manage_r410_covers",
     }
 
     for step_id in device_oriented_steps:
@@ -503,9 +516,6 @@ async def test_s402_flows_handle_missing_pending_and_configured_list_safely(
     assert (await flow.async_step_s402_summary())["step_id"] == "add_s402"
     assert (await flow.async_step_confirm_s402())["step_id"] == "add_s402"
     assert (await options.async_step_cancel_s402())["step_id"] == "add_device"
-    assert (await options.async_step_back_to_device_management())[
-        "step_id"
-    ] == "device_management"
 
     await _options_ready(options)
     options._existing = {}
@@ -513,7 +523,7 @@ async def test_s402_flows_handle_missing_pending_and_configured_list_safely(
     original = dict(entry.options)
     result = await options.async_step_manage_devices()
     assert _choices(result, "device") == [
-        {"value": "s402:7", "label": "S402 #7 · 4-input scene module"}
+        {"value": "s402:7", "label": "S402 #7 · 4 路場景輸入"}
     ]
     assert result["description_placeholders"] is None
     assert entry.options == original
@@ -533,7 +543,9 @@ async def test_initial_p210_can_be_selected_and_canceled_without_create(flow):
     assert result["data_schema"]({}) == {"group_a": "single"}
     result = await flow.async_step_groups({"group_a": "cct"})
     assert result["step_id"] == "add_summary"
-    assert (await flow.async_step_cancel_add())["reason"] == "user_cancelled"
+    result = await flow.async_step_cancel_add()
+    assert result["step_id"] == "setup_devices"
+    assert flow._working_devices == [] and flow._found == [] and flow._selected == []
 
 
 @pytest.mark.parametrize("start,end", [(1, 247), (51, 80), (1, 10)])
@@ -584,9 +596,7 @@ async def test_model_flow_recommendations_and_single_r410_skip(
         assert result["step_id"] == "model"
         default = recommended or Model.P404
         assert list(result["data_schema"].schema)[0].default is probatio.UNDEFINED
-        assert [item["value"] for item in _choices(result, "model")] == [
-            model.value for model in candidates
-        ]
+        assert _choices(result, "model") == [model.value for model in candidates]
         assert result["description_placeholders"]["recommended"] == (
             recommended.value.upper() if recommended else "—"
         )
@@ -670,7 +680,7 @@ async def test_cancel_scan_task_and_cleanly_returns_to_menu(flow, options):
         flow.async_remove()
         await asyncio.gather(task, return_exceptions=True)
         assert task.cancelled()
-    assert (await flow.async_step_cancel())["reason"] == "user_cancelled"
+    assert (await flow.async_step_cancel())["step_id"] == "setup_devices"
     assert (await options.async_step_cancel())["step_id"] == "add_device"
     options.async_remove()
 
@@ -687,20 +697,10 @@ async def test_options_menus_and_add_only_new_with_confirmation(options, entry, 
     hass.config_entries.async_update_entry(entry, options=original)
     await _options_ready(options)
     assert (await options.async_step_init())["step_id"] == "init"
-    assert (await options.async_step_device_management())["menu_options"] == [
-        "add_device",
-        "manage_devices",
-        "back_to_options",
-    ]
-    assert (await options.async_step_communication())["menu_options"] == [
-        "polling",
-        "communication_scan_range",
-        "back_to_options",
-    ]
     assert (await options.async_step_add_device())["menu_options"] == [
         "search_modbus",
         "add_s402",
-        "back_to_device_management",
+        "back_to_options",
     ]
     managed = await options.async_step_manage_devices()
     assert [item["value"] for item in _choices(managed, "device")] == [
@@ -712,7 +712,9 @@ async def test_options_menus_and_add_only_new_with_confirmation(options, entry, 
         63: ScanResult(63, DeviceFamily.DIMMER, (Model.P404, Model.P210), Model.P404)
     }
     result = await options.async_step_scan_result()
-    assert _choices(result, "devices") == [{"value": "63", "label": "Slave 63"}]
+    assert _choices(result, "devices") == [
+        {"value": "63", "label": "Slave 63 · 調光器（需確認 P404／P210）"}
+    ]
     assert "Slave 1 · P404" in result["description_placeholders"]["existing"]
     # Deselecting all New devices raises a validation error; it cannot remove existing.
     empty = await options.async_step_scan_result({"devices": []})
@@ -759,17 +761,17 @@ async def test_unified_device_selector_routes_each_device_to_its_capabilities(
     result = await options.async_step_manage_devices()
     assert result["description_placeholders"] is None
     assert _choices(result, "device") == [
-        {"value": "modbus:22", "label": "P210 #22 · 2-channel PWM dimmer"},
-        {"value": "modbus:51", "label": "P404 #51 · 4-channel PWM dimmer"},
-        {"value": "modbus:63", "label": "R410 #63 · 4-channel Relay"},
-        {"value": "s402:7", "label": "S402 #7 · 4-input scene module"},
+        {"value": "modbus:22", "label": "P210 #22 · 2 路 PWM 調光器"},
+        {"value": "modbus:51", "label": "P404 #51 · 4 路 PWM 調光器"},
+        {"value": "modbus:63", "label": "R410 #63 · 4 路繼電器（Relay）"},
+        {"value": "s402:7", "label": "S402 #7 · 4 路場景輸入"},
     ]
     assert entry.options == original
 
     p404 = await _select_modbus(options, 51)
     assert p404["description_placeholders"] == {
         "device": "P404 #51",
-        "details": "4-channel PWM dimmer",
+        "details": "4 路 PWM 調光器",
     }
     assert p404["menu_options"] == [
         "output_mode",
@@ -787,7 +789,7 @@ async def test_unified_device_selector_routes_each_device_to_its_capabilities(
     assert p210["step_id"] == "device_menu"
     assert p210["description_placeholders"] == {
         "device": "P210 #22",
-        "details": "2-channel PWM dimmer",
+        "details": "2 路 PWM 調光器",
     }
     assert (await options.async_step_output_mode())["data_schema"]({}) == {
         "group_a": "cct"
@@ -797,7 +799,7 @@ async def test_unified_device_selector_routes_each_device_to_its_capabilities(
     r410 = await options.async_step_manage_devices({"device": "modbus:63"})
     assert r410["description_placeholders"] == {
         "device": "R410 #63",
-        "details": "4-channel Relay",
+        "details": "4 路繼電器（Relay）",
     }
     assert r410["menu_options"][0] == "r410_output_configuration"
     page = await options.async_step_r410_output_configuration()
@@ -805,7 +807,8 @@ async def test_unified_device_selector_routes_each_device_to_its_capabilities(
     assert "Garage" in page["description_placeholders"]["allocations"]
     assert page["menu_options"] == [
         "add_r410_cover",
-        "manage_r410_covers",
+        "edit_r410_cover",
+        "remove_r410_cover",
         "back_to_device_menu",
     ]
     assert entry.options == original
@@ -828,45 +831,21 @@ async def test_unified_device_selector_routes_each_device_to_its_capabilities(
     assert entry.options == original
 
 
-async def test_communication_scan_range_saves_without_scanning_or_dropping_options(
+async def test_scan_range_form_remembers_saved_range_and_has_no_separate_entry(
     options, entry, hass
 ):
-    original = {
-        **entry.options,
-        "scan_start": 51,
-        "scan_end": 80,
-        "future_option": {"preserve": True},
-    }
+    original = {**entry.options, "scan_start": 51, "scan_end": 80}
     hass.config_entries.async_update_entry(entry, options=original)
     await _options_ready(options)
-    form = await options.async_step_communication_scan_range()
-    assert form["step_id"] == "communication_scan_range"
+    assert not hasattr(options, "async_step_communication_scan_range")
+    form = await options.async_step_scan_range()
+    assert form["step_id"] == "scan_range"
     assert form["data_schema"]({}) == {"scan_start": 51, "scan_end": 80}
-    assert (
-        await options.async_step_communication_scan_range(
-            {"scan_start": 80, "scan_end": 51}
-        )
-    )["errors"] == {"base": "invalid_range"}
+    assert (await options.async_step_scan_range({"scan_start": 80, "scan_end": 51}))[
+        "errors"
+    ] == {"base": "invalid_range"}
     with pytest.raises(Exception):
         form["data_schema"]({"scan_start": 0, "scan_end": 248})
-    assert entry.options == original
-
-    with patch(
-        "custom_components.coselig_modbus_hub.config_flow.scan",
-        new=AsyncMock(),
-    ) as scanner:
-        saved = await options.async_step_communication_scan_range(
-            {"scan_start": 1, "scan_end": 247}
-        )
-    assert saved["type"] == FlowResultType.CREATE_ENTRY
-    assert saved["data"]["scan_start"] == 1
-    assert saved["data"]["scan_end"] == 247
-    assert saved["data"]["future_option"] == {"preserve": True}
-    scanner.assert_not_awaited()
-    assert entry.options == original
-
-    await options.async_step_communication()
-    assert (await options.async_step_back_to_options())["step_id"] == "init"
     assert entry.options == original
 
 
@@ -899,15 +878,12 @@ async def test_stale_device_routes_and_back_actions_are_navigation_only(
 
     await _select_modbus(options, 63)
     assert (await options.async_step_output_mode())["step_id"] == "device_menu"
-    assert (await options.async_step_manage_r410_covers())["menu_options"] == [
-        "back_to_r410_output_configuration"
-    ]
     assert (await options.async_step_back_to_r410_output_configuration())[
         "step_id"
     ] == "r410_output_configuration"
-    assert (await options.async_step_back_to_manage_r410_covers())[
-        "step_id"
-    ] == "manage_r410_covers"
+    assert (await options.async_step_edit_r410_cover())["menu_options"] == [
+        "back_to_r410_output_configuration"
+    ]
     assert (await options.async_step_back_to_device_menu())["step_id"] == "device_menu"
     assert (await options.async_step_back_to_device_list())[
         "step_id"
@@ -978,7 +954,7 @@ async def test_add_r410_jumps_to_summary_and_does_not_replace_existing(options):
     result = await options.async_step_scan_result({"devices": ["63"]})
     assert result["step_id"] == "add_summary"
     assert [device.slave for device in options._working_devices] == [63]
-    assert "R410 · 4 Relay" in result["description_placeholders"]["summary"]
+    assert "R410 · 4 路繼電器（Relay）" in result["description_placeholders"]["summary"]
 
 
 async def test_edit_one_device_preserves_unchanged_groups_and_summary(
@@ -1064,8 +1040,8 @@ async def test_remove_selected_device_requires_confirmation_and_preserves_option
     await _options_ready(options)
     result = await options.async_step_manage_devices()
     assert _choices(result, "device") == [
-        {"value": "modbus:1", "label": "P404 #1 · 4-channel PWM dimmer"},
-        {"value": "modbus:3", "label": "P210 #3 · 2-channel PWM dimmer"},
+        {"value": "modbus:1", "label": "P404 #1 · 4 路 PWM 調光器"},
+        {"value": "modbus:3", "label": "P210 #3 · 2 路 PWM 調光器"},
     ]
     await _select_modbus(options, 3)
     result = await options.async_step_remove_managed_device()
@@ -1131,10 +1107,7 @@ async def test_edit_and_remove_empty_device_lists_have_safe_back_path(
     empty = await options.async_step_manage_devices()
     assert empty["step_id"] == "manage_devices_empty"
     assert empty["description_placeholders"] is None
-    assert empty["menu_options"] == ["back_to_device_management"]
-    assert (await options.async_step_back_to_device_management())[
-        "step_id"
-    ] == "device_management"
+    assert empty["menu_options"] == ["back_to_options"]
     assert (await options.async_step_back_to_options())["step_id"] == "init"
     assert entry.options == original
 
@@ -1145,12 +1118,8 @@ async def test_polling_preserves_unknown_options_and_applies_runtime_value(
     original = {**entry.options, "future_option": "preserved"}
     hass.config_entries.async_update_entry(entry, options=original)
     await _options_ready(options)
-    assert (await options.async_step_communication())["menu_options"] == [
-        "polling",
-        "communication_scan_range",
-        "back_to_options",
-    ]
     form = await options.async_step_polling()
+    assert form["description_placeholders"] == {"default": "2"}
     assert form["data_schema"]({})["poll_interval"] == 2.0
     assert (await options.async_step_polling({"poll_interval": 0.4}))["errors"] == {
         "poll_interval": "invalid_poll_interval"
@@ -1223,21 +1192,14 @@ async def test_native_options_save_after_explicit_add_confirmation(hass, entry):
     ):
         result = await hass.config_entries.options.async_init(entry.entry_id)
         flow_id = result["flow_id"]
-        result = await hass.config_entries.options.async_configure(
-            flow_id, {"next_step_id": "device_management"}
-        )
-        assert result["menu_options"] == [
-            "add_device",
-            "manage_devices",
-            "back_to_options",
-        ]
+        assert result["menu_options"] == ["add_device", "manage_devices", "polling"]
         result = await hass.config_entries.options.async_configure(
             flow_id, {"next_step_id": "add_device"}
         )
         assert result["menu_options"] == [
             "search_modbus",
             "add_s402",
-            "back_to_device_management",
+            "back_to_options",
         ]
         result = await hass.config_entries.options.async_configure(
             flow_id, {"next_step_id": "search_modbus"}
@@ -1273,9 +1235,6 @@ async def test_native_remove_flow_requires_separate_confirm_step(hass, entry):
     hass.config_entries.async_update_entry(entry, options=original)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     flow_id = result["flow_id"]
-    result = await hass.config_entries.options.async_configure(
-        flow_id, {"next_step_id": "device_management"}
-    )
     result = await hass.config_entries.options.async_configure(
         flow_id, {"next_step_id": "manage_devices"}
     )
@@ -1525,19 +1484,16 @@ async def _start_add_cover(options):
 
 
 async def _open_cover_management(options, slave=63):
-    await _open_r410_outputs(options, slave)
-    return await options.async_step_manage_r410_covers()
+    return await _open_r410_outputs(options, slave)
 
 
 async def _continue_add_cover(options, *, mode="two_relay", mapping=None, pulse=0.5):
-    await options.async_step_cover_name({"name": "車庫鐵捲門"})
-    await options.async_step_cover_class({})
-    await options.async_step_cover_mode({"mode": mode})
-    await options.async_step_cover_mapping(
-        mapping or {"open_relay": "4", "close_relay": "1"}
+    await options.async_step_cover_basic({"name": "車庫鐵捲門", "mode": mode})
+    result = await options.async_step_cover_mapping(
+        {**(mapping or {"open_relay": "4", "close_relay": "1"}), "pulse_seconds": pulse}
     )
-    await options.async_step_cover_pulse({"pulse_seconds": pulse})
-    return await options.async_step_cover_summary()
+    assert result["step_id"] == "cover_summary"
+    return result
 
 
 async def test_add_two_relay_cover_free_mapping_validation_and_cancel_atomic(
@@ -1555,43 +1511,45 @@ async def test_add_two_relay_cover_free_mapping_validation_and_cancel_atomic(
         "add_r410_cover",
         "back_to_device_menu",
     ]
-    assert (await options.async_step_add_r410_cover())["step_id"] == "cover_name"
-    assert (await options.async_step_cover_name({"name": "  "}))["errors"] == {
-        "name": "invalid_cover_name"
-    }
-    assert (await options.async_step_cover_name({"name": "車庫"}))[
-        "step_id"
-    ] == "cover_class"
-    class_schema = (await options.async_step_cover_class())["data_schema"]
-    class_selector = next(iter(class_schema.schema.values()))
+    assert (await options.async_step_add_r410_cover())["step_id"] == "cover_basic"
+    basic = await options.async_step_cover_basic()
+    assert basic["data_schema"]({"name": "x"})["mode"] == "two_relay"
+    class_selector = _selector(basic, "device_class")
     assert class_selector.config["domain"] == "cover"
-    assert (await options.async_step_cover_class({"device_class": "bad"}))[
+    assert _selector(basic, "mode").config["translation_key"] == "cover_mode"
+    assert _choices(basic, "mode") == ["two_relay", "three_relay"]
+    assert (await options.async_step_cover_basic({"name": "  ", "mode": "two_relay"}))[
         "errors"
-    ] == {"device_class": "invalid_cover_device_class"}
-    assert (await options.async_step_cover_class({}))["step_id"] == "cover_mode"
-    assert (await options.async_step_cover_mode({"mode": "bad"}))["errors"] == {
-        "mode": "invalid_cover_mode"
+    ] == {"name": "invalid_cover_name"}
+    result = await options.async_step_cover_basic(
+        {"name": " ", "device_class": "bad", "mode": "bad"}
+    )
+    assert result["errors"] == {
+        "name": "invalid_cover_name",
+        "device_class": "invalid_cover_device_class",
+        "mode": "invalid_cover_mode",
     }
-    await options.async_step_cover_mode({"mode": "two_relay"})
-    assert (await options.async_step_cover_mapping({"open_relay": "bad"}))[
+    assert (
+        await options.async_step_cover_basic({"name": "車庫", "mode": "two_relay"})
+    )["step_id"] == "cover_mapping"
+    pulse = {"pulse_seconds": 0.5}
+    assert (await options.async_step_cover_mapping({"open_relay": "bad", **pulse}))[
         "errors"
     ] == {"base": "invalid_cover_relays"}
     assert (
-        await options.async_step_cover_mapping({"open_relay": "1", "close_relay": "1"})
+        await options.async_step_cover_mapping(
+            {"open_relay": "1", "close_relay": "1", **pulse}
+        )
     )["errors"] == {"base": "invalid_cover_relays"}
-    assert (
-        await options.async_step_cover_mapping({"open_relay": "4", "close_relay": "1"})
-    )["step_id"] == "cover_pulse"
-    assert (await options.async_step_cover_pulse({"pulse_seconds": 0}))["errors"] == {
-        "pulse_seconds": "invalid_cover_pulse"
-    }
-    assert (await options.async_step_cover_pulse({"pulse_seconds": 0.14}))[
-        "errors"
-    ] == {"pulse_seconds": "invalid_cover_pulse"}
-    assert (await options.async_step_cover_pulse({"pulse_seconds": "bad"}))[
-        "errors"
-    ] == {"pulse_seconds": "invalid_cover_pulse"}
-    result = await options.async_step_cover_pulse({"pulse_seconds": 0.5})
+    for bad in (0, 0.14, "bad", None):
+        assert (
+            await options.async_step_cover_mapping(
+                {"open_relay": "4", "close_relay": "1", "pulse_seconds": bad}
+            )
+        )["errors"] == {"pulse_seconds": "invalid_cover_pulse"}
+    result = await options.async_step_cover_mapping(
+        {"open_relay": "4", "close_relay": "1", "pulse_seconds": 0.5}
+    )
     assert result["step_id"] == "cover_summary"
     assert "停止：R4 + R1" in result["description_placeholders"]["summary"]
     assert "R2、R3" in result["description_placeholders"]["resource_change"]
@@ -1622,13 +1580,12 @@ async def test_add_three_relay_cover_custom_pulse(options, entry, hass):
     )
     await _options_ready(options)
     await _start_add_cover(options)
-    await options.async_step_cover_name({"name": "Store shutter"})
-    await options.async_step_cover_class({"device_class": "shutter"})
-    await options.async_step_cover_mode({"mode": "three_relay"})
-    await options.async_step_cover_mapping(
-        {"open_relay": "3", "stop_relay": "1", "close_relay": "4"}
+    await options.async_step_cover_basic(
+        {"name": "Store shutter", "device_class": "shutter", "mode": "three_relay"}
     )
-    result = await options.async_step_cover_pulse({"pulse_seconds": 1.0})
+    result = await options.async_step_cover_mapping(
+        {"open_relay": "3", "stop_relay": "1", "close_relay": "4", "pulse_seconds": 1.0}
+    )
     assert result["step_id"] == "cover_summary"
     saved = (await options.async_step_confirm_cover())["data"]["r410_covers"][0]
     assert (saved["open_relay"], saved["stop_relay"], saved["close_relay"]) == (
@@ -1653,21 +1610,23 @@ async def test_edit_cover_retains_uuid_and_unknown_fields_across_mode_change(
     await _options_ready(options)
     result = await _open_r410_outputs(options)
     assert "R2" in result["description_placeholders"]["allocations"]
-    result = await options.async_step_manage_r410_covers()
     assert result["menu_options"] == [
+        "add_r410_cover",
         "edit_r410_cover",
         "remove_r410_cover",
-        "back_to_r410_output_configuration",
+        "back_to_device_menu",
     ]
-    await options.async_step_edit_r410_cover({"id": cover["id"]})
-    await options.async_step_cover_name({"name": "店面鐵捲門"})
-    await options.async_step_cover_class({"device_class": "shutter"})
-    await options.async_step_cover_mode({"mode": "three_relay"})
-    await options.async_step_cover_mapping(
-        {"open_relay": "3", "stop_relay": "1", "close_relay": "4"}
+    edit = await options.async_step_edit_r410_cover({"id": cover["id"]})
+    assert edit["step_id"] == "cover_basic"
+    shown = edit["data_schema"]({"name": "x"})
+    assert shown["mode"] == "two_relay"
+    assert edit["data_schema"].schema
+    await options.async_step_cover_basic(
+        {"name": "店面鐵捲門", "device_class": "shutter", "mode": "three_relay"}
     )
-    await options.async_step_cover_pulse({"pulse_seconds": 1.2})
-    summary = await options.async_step_cover_summary()
+    summary = await options.async_step_cover_mapping(
+        {"open_relay": "3", "stop_relay": "1", "close_relay": "4", "pulse_seconds": 1.2}
+    )
     assert "R2" in summary["description_placeholders"]["resource_change"]
     saved = (await options.async_step_confirm_cover())["data"]
     updated = saved["r410_covers"][0]
@@ -1691,11 +1650,12 @@ async def test_edit_three_relay_cover_to_two_drops_stop_relay(options, entry, ha
     await _options_ready(options)
     await _open_cover_management(options)
     await options.async_step_edit_r410_cover({"id": cover["id"]})
-    await options.async_step_cover_name({"name": "Garage"})
-    await options.async_step_cover_class({"device_class": "garage"})
-    await options.async_step_cover_mode({"mode": "two_relay"})
-    await options.async_step_cover_mapping({"open_relay": "4", "close_relay": "2"})
-    await options.async_step_cover_pulse({"pulse_seconds": 0.5})
+    await options.async_step_cover_basic(
+        {"name": "Garage", "device_class": "garage", "mode": "two_relay"}
+    )
+    await options.async_step_cover_mapping(
+        {"open_relay": "4", "close_relay": "2", "pulse_seconds": 0.5}
+    )
     saved = (await options.async_step_confirm_cover())["data"]["r410_covers"][0]
     assert saved["id"] == cover["id"]
     assert saved["mode"] == "two_relay"
@@ -1719,9 +1679,9 @@ async def test_three_relay_allocation_hides_add_when_only_one_relay_free(
     await _options_ready(options)
     result = await _open_r410_outputs(options)
     assert "add_r410_cover" not in result["menu_options"]
-    assert "R4：一般 Relay" in result["description_placeholders"]["allocations"]
+    assert "R4：一般繼電器" in result["description_placeholders"]["allocations"]
     result = await options.async_step_add_r410_cover()
-    assert "至少需要 2 個未使用 Relay" in result["description_placeholders"]["reason"]
+    assert "至少需要 2 個未使用的繼電器" in result["description_placeholders"]["reason"]
 
 
 async def test_remove_cover_requires_confirmation_and_restores_resources(
@@ -1746,8 +1706,7 @@ async def test_remove_cover_requires_confirmation_and_restores_resources(
     assert entry.options == original
     assert (await options.async_step_cancel_remove_cover())[
         "step_id"
-    ] == "manage_r410_covers"
-    await options.async_step_manage_r410_covers()
+    ] == "r410_output_configuration"
     await options.async_step_remove_r410_cover({"id": cover["id"]})
     result = await options.async_step_confirm_remove_cover()
     assert result["data"]["r410_covers"] == []
@@ -1788,7 +1747,10 @@ async def test_add_second_two_relay_cover_uses_remaining_free_relays(
     result = await _continue_add_cover(
         options, mapping={"open_relay": "4", "close_relay": "3"}
     )
-    assert "一般 Switch：無" in result["description_placeholders"]["resource_change"]
+    assert (
+        "一般開關（Switch）：無"
+        in result["description_placeholders"]["resource_change"]
+    )
     saved = (await options.async_step_confirm_cover())["data"]
     assert len(saved["r410_covers"]) == 2
     assert {item["open_relay"] for item in saved["r410_covers"]} == {1, 4}
@@ -1805,11 +1767,12 @@ async def test_cancel_edit_cover_does_not_persist(options, entry, hass):
     await _options_ready(options)
     await _open_cover_management(options)
     await options.async_step_edit_r410_cover({"id": cover["id"]})
-    await options.async_step_cover_name({"name": "Changed name"})
-    await options.async_step_cover_class({"device_class": "shutter"})
+    await options.async_step_cover_basic(
+        {"name": "Changed name", "device_class": "shutter", "mode": "two_relay"}
+    )
     assert entry.options == original
     assert (await options.async_step_cancel_cover())["step_id"] == (
-        "manage_r410_covers"
+        "r410_output_configuration"
     )
     assert entry.options == original
 
@@ -1918,14 +1881,14 @@ async def test_empty_management_and_stale_cover_selections_are_controlled(
     hass.config_entries.async_update_entry(entry, options=configured)
     await _options_ready(options)
     management = await _open_r410_outputs(options, 63)
-    assert "R3：一般 Relay" in management["description_placeholders"]["allocations"]
-    assert "R4：一般 Relay" in management["description_placeholders"]["allocations"]
+    assert "R3：一般繼電器" in management["description_placeholders"]["allocations"]
+    assert "R4：一般繼電器" in management["description_placeholders"]["allocations"]
     assert management["menu_options"] == [
         "add_r410_cover",
-        "manage_r410_covers",
+        "edit_r410_cover",
+        "remove_r410_cover",
         "back_to_device_menu",
     ]
-    await options.async_step_manage_r410_covers()
     assert (await options.async_step_edit_r410_cover())["step_id"] == (
         "edit_r410_cover"
     )
@@ -1952,9 +1915,9 @@ async def test_three_relay_mode_requires_three_available_relays(options, entry, 
     )
     await _options_ready(options)
     await _start_add_cover(options)
-    await options.async_step_cover_name({"name": "Second cover"})
-    await options.async_step_cover_class({})
-    result = await options.async_step_cover_mode({"mode": "three_relay"})
+    result = await options.async_step_cover_basic(
+        {"name": "Second cover", "mode": "three_relay"}
+    )
     assert result["errors"] == {"base": "insufficient_cover_relays"}
 
 
@@ -1972,7 +1935,8 @@ async def test_cover_summary_and_confirmation_revalidate_allocations(
     )
     await _options_ready(options)
     await _start_add_cover(options)
-    await _continue_add_cover(options, mapping={"open_relay": "1", "close_relay": "2"})
+    await options.async_step_cover_basic({"name": "Clash", "mode": "two_relay"})
+    options._cover_draft.update(open_relay=1, close_relay=2, pulse_tenths=5)
     result = await options.async_step_cover_summary()
     assert result["errors"] == {"base": "invalid_cover_relays"}
 
@@ -2035,7 +1999,7 @@ async def test_edit_missing_cover_and_remove_confirmation_guards(options, entry,
         "edit_r410_cover"
     )
     result = await options.async_step_edit_r410_cover({"id": cover["id"]})
-    assert result["step_id"] == "cover_name"
+    assert result["step_id"] == "cover_basic"
     options._cover_action = "edit"
     options._cover_draft = {**cover, "id": uuid4().hex}
     result = await options.async_step_confirm_cover()
@@ -2061,7 +2025,7 @@ async def test_model_form_displays_probe_evidence_and_keeps_manual_choice(flow, 
     assert "FC03 0x082A" in result["description_placeholders"]["model_reason"]
     assert "可信度：高" in result["description_placeholders"]["model_reason"]
     assert result["data_schema"]({})["model"] == model.value
-    assert {choice["value"] for choice in _choices(result, "model")} == {"p210", "p404"}
+    assert set(_choices(result, "model")) == {"p210", "p404"}
 
 
 async def test_single_crc_recommends_p210_without_preselecting(flow, gateway):
@@ -2271,9 +2235,9 @@ async def test_borrowed_scan_interrupted_and_retryable(
         "reason"
     ]
     assert (
-        "transport was closed"
+        "閘道器連線已關閉"
         if operation == "close_transport"
-        else "reloaded or unloaded"
+        else "閘道器已重新載入或停用"
     ) in reason
     assert options._scan_task is None
     assert not options._found and not options._detections
@@ -2304,8 +2268,8 @@ async def test_borrowed_scan_interrupted_and_retryable(
 @pytest.mark.parametrize(
     ("error", "reason"),
     [
-        (asyncio.CancelledError, "Scan cancelled"),
-        (RuntimeError, "Scan failed"),
+        (asyncio.CancelledError, "搜尋已取消"),
+        (RuntimeError, "搜尋失敗"),
     ],
 )
 async def test_completed_scan_error_is_consumed_and_cleared(flow, error, reason):
@@ -2333,7 +2297,7 @@ async def test_scan_rejects_closed_transport_and_stopped_hub(options, entry, has
     hub = Hub.create(hass, "gateway", 502, (), 0)
     entry.runtime_data = hub
     await hub.transport.close()
-    for reason in ("transport was closed", "reloaded or unloaded"):
+    for reason in ("閘道器連線已關閉", "閘道器已重新載入或停用"):
         await options.async_step_scan()
         await asyncio.wait({options._scan_task})
         assert (await options.async_step_scan())["step_id"] == "scan_failed"
@@ -2377,7 +2341,9 @@ async def test_batch_add_fifty_mixed_devices(flow):
         3, recommended=Model.P404, confidence=Confidence.LOW
     )
 
-    result = await flow.async_step_scan_result({"add_all": True})
+    result = await flow.async_step_scan_result(
+        {"add_all": True, "devices": [str(slave) for slave in range(2, 52)]}
+    )
     assert result["step_id"] == "batch_model"
     assert result["description_placeholders"]["pending"] == "3, 4"
     result = await flow.async_step_batch_model({"devices": [], "model": "p210"})
@@ -2395,7 +2361,7 @@ async def test_batch_excludes_reserved_address_and_preserves_existing(options):
     options._s402_ids = [1]
     options._existing = {2: Device(2, Model.P210), 4: Device(4, Model.R410)}
     options._detections = {3: ScanResult(3, candidates=(Model.R410,))}
-    result = await options.async_step_scan_result({"add_all": True})
+    result = await options.async_step_scan_result({"add_all": True, "devices": ["3"]})
     assert result["step_id"] == "add_summary"
     assert [device.slave for device in options._working_devices] == [3]
     assert set(options._existing) == {2, 4}
@@ -2404,6 +2370,291 @@ async def test_batch_excludes_reserved_address_and_preserves_existing(options):
 async def test_batch_with_only_reserved_slave_has_no_additions(options):
     options._found = [1]
     options._s402_ids = [1]
-    result = await options.async_step_scan_result({"add_all": True})
-    assert result["step_id"] == "scan_no_new"
+    assert (await options.async_step_scan_result())["step_id"] == "scan_no_new"
+    result = await options.async_step_scan_result({"add_all": True, "devices": []})
+    assert result["errors"] == {"devices": "no_devices"}
     assert options._working_devices == []
+
+
+async def test_scan_result_preselects_all_new_devices_and_describes_each(flow):
+    flow._found = [3, 5, 7, 9]
+    flow._detections = {
+        3: ScanResult(
+            3,
+            DeviceFamily.DIMMER,
+            (Model.P404, Model.P210),
+            Model.P404,
+            confidence=Confidence.HIGH,
+        ),
+        5: ScanResult(
+            5,
+            DeviceFamily.DIMMER,
+            (Model.P404, Model.P210),
+            Model.P210,
+            confidence=Confidence.LOW,
+        ),
+        7: ScanResult(7, DeviceFamily.RELAY, (Model.R410,)),
+        9: ScanResult(9),
+    }
+    result = await flow.async_step_scan_result()
+    assert result["data_schema"]({}) == {
+        "devices": ["3", "5", "7", "9"],
+        "add_all": False,
+    }
+    assert [item["label"] for item in _choices(result, "devices")] == [
+        "Slave 3 · P404 調光器（高可信度）",
+        "Slave 5 · 調光器（需確認 P404／P210）",
+        "Slave 7 · R410 繼電器模組",
+        "Slave 9 · 需確認型號",
+    ]
+    flow.hass.config.language = "en"
+    result = await flow.async_step_scan_result()
+    labels = [item["label"] for item in _choices(result, "devices")]
+    assert labels[1] == "Slave 5 · Dimmer (confirm P404 / P210)"
+    assert result["data_schema"]({})["add_all"] is False
+
+
+async def test_quick_add_uses_only_the_checked_devices_and_still_asks_unconfirmed_models(
+    flow,
+):
+    flow._found = [3, 5, 7]
+    flow._detections = {
+        3: ScanResult(
+            3,
+            DeviceFamily.DIMMER,
+            (Model.P404, Model.P210),
+            Model.P404,
+            confidence=Confidence.HIGH,
+        ),
+        5: ScanResult(5, DeviceFamily.DIMMER, (Model.P404, Model.P210)),
+        7: ScanResult(7, DeviceFamily.RELAY, (Model.R410,)),
+    }
+    result = await flow.async_step_scan_result({"add_all": True, "devices": ["5", "7"]})
+    assert result["step_id"] == "batch_model"
+    assert result["description_placeholders"]["pending"] == "5"
+    result = await flow.async_step_batch_model({"devices": ["5"], "model": "p210"})
+    assert result["step_id"] == "add_summary"
+    assert [device.slave for device in flow._working_devices] == [5, 7]
+    assert (await flow.async_step_scan_result({"devices": [], "add_all": True}))[
+        "errors"
+    ] == {"devices": "no_devices"}
+
+
+async def test_manage_devices_empty_step_reuses_the_device_list(options, entry, hass):
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "devices": []}
+    )
+    await _options_ready(options)
+    result = await options.async_step_manage_devices_empty()
+    assert result["step_id"] == "manage_devices_empty"
+    assert result["menu_options"] == ["back_to_options"]
+
+
+async def test_create_gateway_only_makes_a_zero_device_entry_without_scanning(flow):
+    flow._gateway = {"host": "test", "port": 502}
+    with patch(
+        "custom_components.coselig_modbus_hub.config_flow.scan",
+        new=AsyncMock(side_effect=AssertionError("must not scan")),
+    ):
+        result = await flow.async_step_create_gateway_only()
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["options"]["devices"] == []
+    assert "s402_devices" not in result["options"]
+    assert result["data"] == {"host": "test", "port": 502}
+
+
+async def test_zero_device_entry_loads_idle_and_accepts_devices_later(hass, gateway):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    zero = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        minor_version=1,
+        data={"host": "127.0.0.1", "port": gateway.port},
+        options={"devices": [], "poll_interval": 0.5},
+    )
+    zero.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(zero.entry_id)
+    await hass.async_block_till_done()
+    await asyncio.sleep(0.6)
+    assert gateway.requests == []
+    assert zero.runtime_data.coordinator.devices == ()
+    result = await hass.config_entries.options.async_init(zero.entry_id)
+    assert result["menu_options"] == ["add_device", "manage_devices", "polling"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "manage_devices"}
+    )
+    assert result["step_id"] == "manage_devices_empty"
+    assert result["menu_options"] == ["back_to_options"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "back_to_options"}
+    )
+    assert result["step_id"] == "init"
+    assert await hass.config_entries.async_unload(zero.entry_id)
+
+
+async def test_initial_cancel_paths_return_to_device_setup_and_clear_drafts(flow):
+    flow._gateway = {"host": "test", "port": 502}
+    flow._found = [5]
+    flow._selected = [5]
+    flow._working_devices = [Device(5, Model.R410)]
+    flow._s402_pending_id = 4
+    result = await flow.async_step_cancel_edit()
+    assert result["step_id"] == "setup_devices"
+    assert result["menu_options"][-1] == "create_gateway_only"
+    assert (flow._found, flow._selected, flow._working_devices) == ([], [], [])
+    assert flow._s402_pending_id is None
+    flow._scan_error = "x"
+    assert (await flow.async_step_scan_failed())["menu_options"] == [
+        "rescan",
+        "scan_range",
+        "cancel",
+    ]
+    assert (await flow.async_step_cancel())["step_id"] == "setup_devices"
+
+
+async def test_user_step_checks_duplicates_before_any_tcp_connection(flow, entry):
+    from homeassistant.data_entry_flow import AbortFlow
+
+    with patch(
+        "custom_components.coselig_modbus_hub.config_flow.validate_gateway",
+        new=AsyncMock(),
+    ) as validate:
+        with pytest.raises(AbortFlow, match="already_configured"):
+            await flow.async_step_user({"host": "GATEWAY.local.", "port": 502})
+        validate.assert_not_awaited()
+        result = await flow.async_step_user({"host": "bad host", "port": 502})
+        assert result["errors"] == {"host": "invalid_host"}
+        validate.assert_not_awaited()
+
+
+async def test_reconfigure_with_unchanged_address_does_not_connect(hass, entry):
+    with (
+        patch(
+            "custom_components.coselig_modbus_hub.config_flow.validate_gateway",
+            new=AsyncMock(),
+        ) as validate,
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "Gateway.local", "port": 502}
+        )
+    assert result["type"] == FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    validate.assert_not_awaited()
+    reload.assert_not_called()
+    assert entry.data == {"host": "gateway.local", "port": 502}
+
+
+async def test_cover_allocations_and_summary_are_localised(options, entry, hass):
+    cover = _cover_options()
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "devices": [{"slave": 63, "model": "r410"}],
+            "r410_covers": [cover],
+        },
+    )
+    await _options_ready(options)
+    hass.config.language = "en"
+    page = await _open_r410_outputs(options)
+    allocations = page["description_placeholders"]["allocations"]
+    assert "Cover settings" in allocations and "Open: R1" in allocations
+    assert "R3: General relay" in allocations
+    await options.async_step_edit_r410_cover({"id": cover["id"]})
+    summary = await options.async_step_cover_mapping(
+        {"open_relay": "2", "close_relay": "3", "pulse_seconds": 1.5}
+    )
+    text = summary["description_placeholders"]
+    assert "Mode: Two-relay" in text["summary"]
+    assert "Pulse: 1.5 s" in text["summary"]
+    assert "Released to general relays: R1" in text["resource_change"]
+    assert "General switches afterwards: R1, R4" in text["resource_change"]
+    assert (await options.async_step_cover_basic())["data_schema"]({"name": "x"})[
+        "mode"
+    ] == "two_relay"
+
+
+async def test_cover_basic_prefills_edit_values_and_keeps_typed_input(
+    options, entry, hass
+):
+    cover = _cover_options()
+    cover["device_class"] = "shutter"
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "devices": [{"slave": 63, "model": "r410"}],
+            "r410_covers": [cover],
+        },
+    )
+    await _options_ready(options)
+    await _open_r410_outputs(options)
+    page = await options.async_step_edit_r410_cover({"id": cover["id"]})
+    keys = {key.schema: key for key in page["data_schema"].schema}
+    assert keys["name"].default() == cover["name"]
+    assert keys["device_class"].description == {"suggested_value": "shutter"}
+    assert keys["mode"].default() == cover["mode"]
+    failed = await options.async_step_cover_basic(
+        {"name": "Typed", "device_class": "bad", "mode": "two_relay"}
+    )
+    typed = {key.schema: key for key in failed["data_schema"].schema}
+    assert typed["name"].default() == "Typed"
+
+
+def _flatten(value, prefix=""):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield from _flatten(child, f"{prefix}{key}.")
+    else:
+        yield prefix.rstrip(".")
+
+
+def test_translation_files_have_the_same_keys_and_selectors():
+    base = Path("custom_components/coselig_modbus_hub")
+    strings = json.loads((base / "strings.json").read_text())
+    english = json.loads((base / "translations/en.json").read_text())
+    chinese = json.loads((base / "translations/zh-Hant.json").read_text())
+    assert english == strings
+    assert set(_flatten(chinese)) == set(_flatten(strings))
+    for catalogue in (strings, chinese):
+        selectors = catalogue["selector"]
+        assert set(selectors["model"]["options"]) == {"p404", "p210", "r410"}
+        assert set(selectors["group_mode"]["options"]) == {"single", "cct"}
+        assert set(selectors["cover_mode"]["options"]) == {"two_relay", "three_relay"}
+        assert "options" not in catalogue["options"]["step"].get("cover_mode", {})
+
+
+def test_options_menu_texts_exist_for_every_menu_and_removed_steps_are_gone():
+    base = Path("custom_components/coselig_modbus_hub")
+    chinese = json.loads((base / "translations/zh-Hant.json").read_text())
+    steps = chinese["options"]["step"]
+    assert set(steps["init"]["menu_options"]) == {
+        "add_device",
+        "manage_devices",
+        "polling",
+    }
+    for gone in (
+        "device_management",
+        "communication",
+        "communication_scan_range",
+        "manage_r410_covers",
+        "cover_name",
+        "cover_class",
+        "cover_mode",
+        "cover_pulse",
+    ):
+        assert gone not in steps
+    assert set(steps["r410_output_configuration"]["menu_options"]) == {
+        "add_r410_cover",
+        "edit_r410_cover",
+        "remove_r410_cover",
+        "back_to_device_menu",
+    }
+    text = json.dumps(chinese, ensure_ascii=False)
+    assert "設備" not in text and "Cover 名稱" not in text
+    assert "{default}" in steps["polling"]["description"]

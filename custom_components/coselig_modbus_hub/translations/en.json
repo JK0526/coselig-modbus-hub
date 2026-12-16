@@ -5,227 +5,450 @@
       "user": {
         "title": "TCP gateway",
         "description": "Enter the gateway host and port. After TCP validation, choose a search range; scanning does not start automatically.",
-        "data": {"host": "IP / Host", "port": "Port"}
+        "data": {
+          "host": "IP / Host",
+          "port": "Port"
+        }
+      },
+      "setup_devices": {
+        "title": "Set up devices",
+        "description": "Search for Modbus devices, add an S402 scene input, or create the gateway now and add devices later.",
+        "menu_options": {
+          "search_modbus": "Search Modbus devices",
+          "add_s402": "Add S402 scene input",
+          "create_gateway_only": "Create gateway now, add devices later"
+        }
+      },
+      "add_s402": {
+        "title": "Add S402 scene input",
+        "description": "Enter the S402's local ID (0–255). It is separate from Modbus Slave IDs.",
+        "data": {
+          "s402_id": "S402 ID"
+        }
+      },
+      "s402_summary": {
+        "title": "Confirm S402 input",
+        "description": "{summary}\n\nEnabling S402 4x mode reserves Modbus Slave #1. Settings are saved only after confirmation.",
+        "menu_options": {
+          "confirm_s402": "Confirm add",
+          "cancel_s402": "Cancel and back to device setup"
+        }
       },
       "reconfigure": {
         "title": "Change TCP gateway",
         "description": "Settings are saved only after the new TCP connection succeeds. Device and entity identities are retained.",
-        "data": {"host": "IP / Host", "port": "Port"}
+        "data": {
+          "host": "IP / Host",
+          "port": "Port"
+        }
       },
-      "scan": {"title": "Scanning slaves", "description": "Checked {current}/{total}; found {found} devices."},
+      "scan": {
+        "title": "Scanning slaves",
+        "description": "Checked {current}/{total}; found {found} devices."
+      },
       "scan_failed": {
-        "title": "Scan did not complete",
+        "title": "Search did not complete",
         "description": "{reason}. Existing configuration has not changed.",
-        "menu_options": {"rescan": "Scan again", "scan_range": "Change search range", "cancel": "Return"}
+        "menu_options": {
+          "rescan": "Scan again",
+          "scan_range": "Change search range",
+          "cancel": "Back to device setup"
+        }
       },
       "scan_no_new": {
         "title": "No new devices found",
         "description": "Existing devices:\n{existing}\n\nMissing in this scan (still configured):\n{missing}\n\nNo configuration has changed.",
-        "menu_options": {"rescan": "Scan again", "scan_range": "Change search range", "back_to_device_management": "Back to device management"}
+        "menu_options": {
+          "rescan": "Search again",
+          "scan_range": "Change search range",
+          "back_to_device_management": "Back to device setup"
+        }
       },
       "scan_range": {
         "title": "Search Modbus devices",
-        "description": "Choose Slave IDs 1–247 and press Start search. A smaller range is faster. The last range is prefilled.",
-        "data": {"scan_start": "Start Slave ID", "scan_end": "End Slave ID"},
+        "description": "Choose the Slave ID range (1–247). Requests are sent only after you press Start search. A smaller range is usually faster, and the full range can take a while, so narrow it when you know the device addresses. The last range is prefilled.",
+        "data": {
+          "scan_start": "Start Slave ID",
+          "scan_end": "End Slave ID"
+        },
         "submit": "Start search"
       },
       "scan_result": {
         "title": "Add new devices",
-        "description": "Existing devices:\n{existing}\n\nMissing devices remain configured:\n{missing}\n\nOnly newly found devices can be selected here. {reserved}",
-        "data": {"add_all": "Add all with default output modes", "devices": "New devices to add"}
+        "description": "Existing devices:\n{existing}\n\nMissing devices remain configured:\n{missing}\n\nAll newly found devices are selected; clear any you do not want. After you continue, the model and output mode are confirmed device by device. Quick add uses default output modes, but devices whose model is unconfirmed still need confirmation. {reserved}",
+        "data": {
+          "add_all": "Quick add (default output modes)",
+          "devices": "New devices to add"
+        },
+        "data_description": {
+          "add_all": "Off by default. Skips the per-device output-mode pages; unconfirmed models are still asked."
+        }
       },
-      "batch_model": {"title": "Confirm unverified devices", "description": "Confirm the model for these Slave IDs: {pending}. Select one or more devices with the same model and apply the model shown on their labels.", "data": {"devices": "Devices to configure", "model": "Model"}},
+      "batch_model": {
+        "title": "Confirm unverified devices",
+        "description": "Confirm the model for these Slave IDs: {pending}. Select one or more devices with the same model and apply the model shown on their labels.",
+        "data": {
+          "devices": "Devices to configure",
+          "model": "Model"
+        }
+      },
       "model": {
         "title": "Slave {slave}: confirm model",
         "description": "Detected family: {family}; suggested model: {recommended}. {model_reason}",
-        "data": {"model": "Device model"}
+        "data": {
+          "model": "Device model"
+        }
       },
       "groups": {
         "title": "Slave {slave}: output configuration",
         "description": "Choose the user-facing output mode for each output pair.",
-        "data": {"group_a": "Outputs 1 + 2", "group_b": "Outputs 3 + 4"}
+        "data": {
+          "group_a": "Outputs 1 + 2",
+          "group_b": "Outputs 3 + 4"
+        }
       },
       "add_summary": {
         "title": "Confirm new devices",
         "description": "{summary}\n\nTotal: {count} new device(s). Settings are saved only after confirmation.",
-        "menu_options": {"confirm_add": "Confirm add", "cancel_add": "Cancel"}
+        "menu_options": {
+          "confirm_add": "Confirm add",
+          "cancel_add": "Cancel and back to device setup"
+        }
       },
       "edit_summary": {
         "title": "Confirm device changes",
         "description": "{summary}\n\nSettings are saved only after confirmation.",
-        "menu_options": {"confirm_edit": "Confirm changes", "cancel_edit": "Cancel"}
+        "menu_options": {
+          "confirm_edit": "Confirm changes",
+          "cancel_edit": "Cancel"
+        }
       }
     },
     "error": {
-      "batch_model_mismatch": "Select at least one device and choose a compatible model for all selected devices.","invalid_host": "Enter a valid IP or hostname.", "cannot_connect": "Cannot connect to gateway. Check the address, port and power.", "invalid_range": "Start must not exceed end.", "invalid_poll_interval": "Interval must be 0 or at least 0.5 seconds.", "no_devices": "Select at least one new device to add.", "no_devices_to_remove": "Select at least one device to remove."},
-    "abort": {"already_configured": "This gateway is already configured.", "user_cancelled": "Setup cancelled. No changes saved."},
-    "progress": {"scan": "Scanning {current}/{total}; found {found} devices."}
+      "batch_model_mismatch": "Select at least one device and choose a compatible model for all selected devices.",
+      "invalid_host": "Enter a valid IP or hostname.",
+      "cannot_connect": "Cannot connect to gateway. Check the address, port and power.",
+      "invalid_range": "Start must not exceed end.",
+      "invalid_poll_interval": "Interval must be 0 or at least 0.5 seconds.",
+      "no_devices": "Select at least one new device to add.",
+      "no_devices_to_remove": "Select at least one device to remove.",
+      "invalid_s402_id": "Enter an S402 ID from 0 to 255.",
+      "duplicate_s402_id": "This S402 ID is already configured.",
+      "reserved_slave_one": "S402 4x mode reserves Modbus Slave #1. Remove or change Slave #1 before adding S402, or remove S402 before adding Slave #1.",
+      "no_s402_to_remove": "Select at least one S402 device to remove."
+    },
+    "abort": {
+      "already_configured": "This gateway is already configured.",
+      "user_cancelled": "Setup cancelled. No changes saved."
+    },
+    "progress": {
+      "scan": "Scanning {current}/{total}; found {found} devices."
+    }
   },
   "options": {
     "step": {
       "init": {
         "title": "Settings",
-        "menu_options": {"device_management": "Device management", "communication": "Communication settings"}
-      },
-      "device_management": {
-        "title": "Device management",
-        "menu_options": {"add_device": "Add device", "manage_devices": "Manage installed devices", "back_to_options": "Back to previous step"}
+        "menu_options": {
+          "add_device": "Add device",
+          "manage_devices": "Manage installed devices",
+          "polling": "Polling settings"
+        }
       },
       "add_r410_cover": {
-        "title": "Add R410 Cover",
+        "title": "Add R410 cover",
         "description": "{reason}",
-        "menu_options": {"back_to_r410_output_configuration": "Back to previous step"}
+        "menu_options": {
+          "back_to_r410_output_configuration": "Back to previous step"
+        }
       },
       "edit_r410_cover": {
-        "title": "Edit R410 Cover",
-        "data": {"id": "Cover"},
-        "menu_options": {"back_to_manage_r410_covers": "Back to previous step"}
-      },
-      "cover_name": {
-        "title": "Cover name",
-        "description": "The Cover sends momentary commands to an external dry-contact controller.",
-        "data": {"name": "Name"}
-      },
-      "cover_class": {
-        "title": "Cover device class",
-        "description": "Choose a Home Assistant Cover device class, or leave it blank for a generic Cover.",
-        "data": {"device_class": "Device class"}
-      },
-      "cover_mode": {
-        "title": "Cover relay mode",
-        "description": "Relay numbers can be selected freely; they do not need to be consecutive.",
-        "data": {"mode": "Control mode"},
-        "options": {"two_relay": "Two-relay: Open / Close; Stop uses both", "three_relay": "Three-relay: Open / Stop / Close"}
+        "title": "Edit R410 cover",
+        "description": "Select the cover to edit.",
+        "data": {
+          "id": "Cover"
+        },
+        "menu_options": {
+          "back_to_r410_output_configuration": "Back to previous step"
+        }
       },
       "cover_mapping": {
-        "title": "Cover relay mapping",
-        "description": "Only unused Relay outputs (plus this Cover's current outputs when editing) are available.",
-        "data": {"open_relay": "Open Relay", "stop_relay": "Stop Relay", "close_relay": "Close Relay"}
-      },
-      "cover_pulse": {
-        "title": "Momentary pulse duration",
-        "description": "R410 hardware owns the timer. The integration sends one FC06 command and does not wait for the pulse.",
-        "data": {"pulse_seconds": "Pulse (seconds)"}
+        "title": "Cover outputs (2/2)",
+        "description": "Only unused relays (plus this cover's current relays when editing) can be selected. The pulse is timed by the R410 hardware; the integration sends a single write and does not wait for it to end.",
+        "data": {
+          "open_relay": "Open relay",
+          "stop_relay": "Stop relay",
+          "close_relay": "Close relay",
+          "pulse_seconds": "Pulse (seconds)"
+        }
       },
       "cover_summary": {
-        "title": "Confirm R410 Cover",
-        "description": "{summary}\n\n{resource_change}\n\nOnly confirmation saves this Cover allocation.",
-        "menu_options": {"confirm_cover": "Confirm", "cancel_cover": "Cancel"}
+        "title": "Confirm R410 cover",
+        "description": "{summary}\n\n{resource_change}\n\nThe relay allocation is saved only after confirmation.",
+        "menu_options": {
+          "confirm_cover": "Confirm",
+          "cancel_cover": "Cancel"
+        }
       },
       "remove_r410_cover": {
-        "title": "Remove R410 Cover",
-        "description": "Cover Relay resources return to normal Switch use after confirmation.",
-        "data": {"id": "Cover"},
-        "menu_options": {"back_to_manage_r410_covers": "Back to previous step"}
+        "title": "Remove R410 cover",
+        "description": "After confirmation the cover's relays return to normal switches.",
+        "data": {
+          "id": "Cover"
+        },
+        "menu_options": {
+          "back_to_r410_output_configuration": "Back to previous step"
+        }
       },
       "remove_cover_summary": {
-        "title": "Confirm Cover removal",
-        "description": "Remove {name} from R410 #{slave}?\n\nThe following Relay outputs will return to normal Switch use: {relays}.",
-        "menu_options": {"confirm_remove_cover": "Confirm removal", "cancel_remove_cover": "Cancel"}
+        "title": "Confirm cover removal",
+        "description": "Remove {name} from R410 #{slave}?\n\nThese relays will return to normal switches: {relays}.",
+        "menu_options": {
+          "confirm_remove_cover": "Confirm removal",
+          "cancel_remove_cover": "Cancel"
+        }
       },
-      "communication": {
-        "title": "Communication settings",
-        "description": "{gateway}",
-        "menu_options": {"polling": "Background polling interval", "communication_scan_range": "Scan range", "back_to_options": "Back to previous step"}
+      "add_s402": {
+        "title": "Add S402 scene input",
+        "description": "Enter the S402's local ID (0–255). It is separate from Modbus Slave IDs. Slave #1 must not be configured while S402 4x mode is enabled.",
+        "data": {
+          "s402_id": "S402 ID"
+        }
+      },
+      "s402_summary": {
+        "title": "Confirm S402 input",
+        "description": "{summary}\n\nEnabling S402 4x mode reserves Modbus Slave #1. Settings are saved only after confirmation.",
+        "menu_options": {
+          "confirm_s402": "Confirm add",
+          "cancel_s402": "Cancel and back to add device"
+        }
+      },
+      "s402_remove_summary": {
+        "title": "Confirm S402 removal",
+        "description": "S402 devices to remove:\n{devices}\n\nOnly the selected S402 devices will be removed after confirmation.",
+        "menu_options": {
+          "confirm_s402_remove": "Confirm removal",
+          "cancel_s402_remove": "Cancel"
+        }
       },
       "polling": {
-        "title": "Polling interval",
-        "description": "Set 0 to pause background polling. Control and scanning still work. Other values must be at least 0.5 seconds. Applies immediately without reload.",
-        "data": {"poll_interval": "Polling interval (seconds)"}
+        "title": "Polling settings",
+        "description": "The default polling interval is {default} seconds. With many devices, increase it if communication is slow. Set 0 to disable background polling; control and searching still work. Other values must be at least 0.5 seconds, and changes apply immediately without a reload.\n\nThe Monitor (admin sidebar entry \"Coselig Modbus Monitor\") shows the packets, the average poll time and queue. Pausing polling in the Monitor affects only the running session and does not change this setting.\n\nTo change the gateway IP address or port, use the integration's \"Reconfigure\" function in Home Assistant.",
+        "data": {
+          "poll_interval": "Polling interval (seconds)"
+        }
       },
-      "scan": {"title": "Scanning slaves", "description": "Checked {current}/{total}; found {found} devices."},
+      "scan": {
+        "title": "Scanning slaves",
+        "description": "Checked {current}/{total}; found {found} devices."
+      },
       "scan_failed": {
-        "title": "Scan did not complete",
+        "title": "Search did not complete",
         "description": "{reason}. Existing configuration has not changed.",
-        "menu_options": {"rescan": "Scan again", "scan_range": "Change search range", "cancel": "Return"}
+        "menu_options": {
+          "rescan": "Search again",
+          "scan_range": "Change search range",
+          "cancel": "Back to add device"
+        }
       },
       "scan_no_new": {
         "title": "No new devices found",
         "description": "Existing devices:\n{existing}\n\nMissing in this scan (still configured):\n{missing}\n\nNo configuration has changed.",
-        "menu_options": {"rescan": "Scan again", "scan_range": "Change search range", "back_to_add_device": "Back to previous step"}
+        "menu_options": {
+          "rescan": "Search again",
+          "scan_range": "Change search range",
+          "back_to_add_device": "Back to add device"
+        }
       },
       "scan_range": {
         "title": "Search Modbus devices",
-        "description": "Choose Slave IDs 1–247 and press Start search. A smaller range is faster. The last range is prefilled.",
-        "data": {"scan_start": "Start Slave ID", "scan_end": "End Slave ID"},
+        "description": "Choose the Slave ID range (1–247). Requests are sent only after you press Start search. A smaller range is usually faster, and the full range can take a while, so narrow it when you know the device addresses. The last range is prefilled.",
+        "data": {
+          "scan_start": "Start Slave ID",
+          "scan_end": "End Slave ID"
+        },
         "submit": "Start search"
       },
       "scan_result": {
         "title": "Add new devices",
-        "description": "Existing devices:\n{existing}\n\nMissing devices remain configured:\n{missing}\n\nOnly newly found devices can be selected here. {reserved}",
-        "data": {"add_all": "Add all with default output modes", "devices": "New devices to add"}
+        "description": "Existing devices:\n{existing}\n\nMissing devices remain configured:\n{missing}\n\nAll newly found devices are selected; clear any you do not want. After you continue, the model and output mode are confirmed device by device. Quick add uses default output modes, but devices whose model is unconfirmed still need confirmation. {reserved}",
+        "data": {
+          "add_all": "Quick add (default output modes)",
+          "devices": "New devices to add"
+        },
+        "data_description": {
+          "add_all": "Off by default. Skips the per-device output-mode pages; unconfirmed models are still asked."
+        }
       },
-      "batch_model": {"title": "Confirm unverified devices", "description": "Confirm the model for these Slave IDs: {pending}. Select one or more devices with the same model and apply the model shown on their labels.", "data": {"devices": "Devices to configure", "model": "Model"}},
+      "batch_model": {
+        "title": "Confirm unverified devices",
+        "description": "Confirm the model for these Slave IDs: {pending}. Select one or more devices with the same model and apply the model shown on their labels.",
+        "data": {
+          "devices": "Devices to configure",
+          "model": "Model"
+        }
+      },
       "model": {
         "title": "Confirm device model",
         "description": "Slave {slave}\nDetected family: {family}; suggested model: {recommended}. {model_reason}",
-        "data": {"model": "Device model"}
+        "data": {
+          "model": "Device model"
+        }
       },
       "groups": {
         "title": "Output mode",
         "description": "Slave {slave}\nChoose the user-facing output mode for each output pair.",
-        "data": {"group_a": "Outputs 1 + 2", "group_b": "Outputs 3 + 4"}
+        "data": {
+          "group_a": "Outputs 1 + 2",
+          "group_b": "Outputs 3 + 4"
+        }
       },
       "add_summary": {
         "title": "Confirm new devices",
         "description": "{summary}\n\nTotal: {count} new device(s). Settings are saved only after confirmation.",
-        "menu_options": {"confirm_add": "Confirm add", "cancel_add": "Cancel"}
+        "menu_options": {
+          "confirm_add": "Confirm add",
+          "cancel_add": "Cancel and back to add device"
+        }
       },
       "edit_summary": {
         "title": "Confirm output mode",
         "description": "{summary}\n\nSettings are saved only after confirmation.",
-        "menu_options": {"confirm_edit": "Confirm changes", "cancel_edit": "Cancel"}
+        "menu_options": {
+          "confirm_edit": "Confirm changes",
+          "cancel_edit": "Cancel"
+        }
       },
       "remove_summary": {
         "title": "Confirm device removal",
         "description": "Device to remove:\n{devices}\n\nR410 Covers removed with this device:\n{covers}\n\nRemoval happens only after confirmation.",
-        "menu_options": {"confirm_remove": "Confirm removal", "cancel_remove": "Cancel"}
+        "menu_options": {
+          "confirm_remove": "Confirm removal",
+          "cancel_remove": "Cancel"
+        }
       },
       "add_device": {
         "title": "Add device",
-        "menu_options": {"search_modbus": "Search Modbus devices", "add_s402": "Add S402 scene input", "back_to_device_management": "Back to previous step"}
+        "menu_options": {
+          "search_modbus": "Search Modbus devices",
+          "add_s402": "Add S402 scene input",
+          "back_to_options": "Back to settings"
+        }
       },
       "manage_devices": {
         "title": "Select device",
         "description": "Select the device you want to manage.",
-        "data": {"device": "Device"},
-        "menu_options": {"back_to_device_management": "Back to previous step"}
+        "data": {
+          "device": "Device"
+        },
+        "menu_options": {
+          "back_to_options": "Back to settings"
+        }
       },
       "manage_devices_empty": {
         "title": "Installed devices",
         "description": "No devices are configured.",
-        "menu_options": {"back_to_device_management": "Back to previous step"}
+        "menu_options": {
+          "back_to_options": "Back to settings"
+        }
       },
-      "edit_model": {"title": "Correct device model", "description": "Group A settings are kept. Changing P404 to P210 removes Group B entities. Check automations that use those entities before confirming.", "data": {"model": "Device model"}},
+      "edit_model": {
+        "title": "Correct device model",
+        "description": "Group A settings are kept. Changing P404 to P210 removes Group B entities. Check automations that use those entities before confirming.",
+        "data": {
+          "model": "Device model"
+        }
+      },
       "device_menu": {
         "title": "Device management",
         "description": "{device}\n{details}",
-        "menu_options": {"edit_model": "Correct model", "output_mode": "Output mode", "r410_output_configuration": "Output configuration", "remove_managed_device": "Remove device", "back_to_device_list": "Back to previous step"}
+        "menu_options": {
+          "edit_model": "Correct model",
+          "output_mode": "Output mode",
+          "r410_output_configuration": "Cover settings",
+          "remove_managed_device": "Remove device",
+          "back_to_device_list": "Back to previous step"
+        }
       },
       "s402_device_management": {
         "title": "S402 device",
         "description": "{device}\n{details}",
-        "menu_options": {"remove_managed_s402": "Remove device", "back_to_device_list": "Back to previous step"}
-      },
-      "communication_scan_range": {
-        "title": "Scan range",
-        "description": "Choose the Slave range for the next Modbus search. Saving the range does not start a scan.",
-        "data": {"scan_start": "Start Slave ID", "scan_end": "End Slave ID"},
-        "submit": "Save"
+        "menu_options": {
+          "remove_managed_s402": "Remove device",
+          "back_to_device_list": "Back to previous step"
+        }
       },
       "r410_output_configuration": {
-        "title": "Output configuration",
+        "title": "Cover settings",
         "description": "{allocations}\n\n{reason}",
-        "menu_options": {"add_r410_cover": "Add Cover", "back_to_device_menu": "Back to previous step", "manage_r410_covers": "Manage Covers"}
+        "menu_options": {
+          "add_r410_cover": "Add cover",
+          "edit_r410_cover": "Edit cover",
+          "remove_r410_cover": "Remove cover",
+          "back_to_device_menu": "Back to previous step"
+        }
       },
-      "manage_r410_covers": {
-        "title": "Manage Covers",
-        "menu_options": {"edit_r410_cover": "Edit Cover", "remove_r410_cover": "Remove Cover", "back_to_r410_output_configuration": "Back to previous step"}
+      "cover_basic": {
+        "title": "Cover basics (1/2)",
+        "description": "The cover only sends momentary commands to an external dry-contact controller.",
+        "data": {
+          "name": "Name",
+          "device_class": "Device class",
+          "mode": "Relay control mode"
+        },
+        "data_description": {
+          "device_class": "Optional. Leave empty for a generic cover.",
+          "mode": "Relays can be chosen freely; they do not need to be consecutive."
+        }
       }
     },
     "error": {
-      "batch_model_mismatch": "Select at least one device and choose a compatible model for all selected devices.","invalid_range": "Start must not exceed end.", "invalid_poll_interval": "Interval must be 0 or at least 0.5 seconds.", "no_devices": "Select at least one new device to add.", "no_devices_to_remove": "Select at least one device to remove.", "cover_r410_unavailable": "Choose an R410 with at least two unallocated Relays.", "invalid_cover_name": "Enter a non-empty Cover name.", "invalid_cover_device_class": "Choose a valid Home Assistant Cover device class or leave it blank.", "invalid_cover_mode": "Choose a valid two-relay or three-relay mode.", "insufficient_cover_relays": "At least 2 unused Relays are required; three-relay mode requires 3.", "invalid_cover_relays": "Choose distinct unused Relays for this Cover.", "invalid_cover_pulse": "Pulse duration must be 0.1–25.0 seconds in 0.1-second steps.", "cover_not_found": "This Cover no longer exists. Return to Cover management and try again.", "device_not_found": "The selected device was not found. Select it again."},
-    "progress": {"scan": "Scanning {current}/{total}; found {found} devices."},
-    "abort": {"options_changed": "Options changed in another session. Reopen the options flow.", "invalid_stored_options": "Stored device or R410 Cover settings are invalid. Correct the options before continuing."}
+      "batch_model_mismatch": "Select at least one device and choose a compatible model for all selected devices.",
+      "invalid_range": "Start must not exceed end.",
+      "invalid_poll_interval": "Interval must be 0 or at least 0.5 seconds.",
+      "no_devices": "Select at least one new device to add.",
+      "no_devices_to_remove": "Select at least one device to remove.",
+      "invalid_s402_id": "Enter an S402 ID from 0 to 255.",
+      "duplicate_s402_id": "This S402 ID is already configured.",
+      "reserved_slave_one": "S402 4x mode reserves Modbus Slave #1. Remove or change Slave #1 before adding S402, or remove S402 before adding Slave #1.",
+      "no_s402_to_remove": "Select at least one S402 device to remove.",
+      "cover_r410_unavailable": "Choose an R410 with at least two unallocated Relays.",
+      "invalid_cover_name": "Enter a non-empty Cover name.",
+      "invalid_cover_device_class": "Choose a valid Home Assistant Cover device class or leave it blank.",
+      "invalid_cover_mode": "Choose a valid two-relay or three-relay mode.",
+      "insufficient_cover_relays": "At least 2 unused Relays are required; three-relay mode requires 3.",
+      "invalid_cover_relays": "Choose distinct unused Relays for this Cover.",
+      "invalid_cover_pulse": "Pulse duration must be 0.1–25.0 seconds in 0.1-second steps.",
+      "cover_not_found": "This Cover no longer exists. Return to Cover management and try again.",
+      "device_not_found": "The selected device was not found. Select it again."
+    },
+    "progress": {
+      "scan": "Scanning {current}/{total}; found {found} devices."
+    },
+    "abort": {
+      "options_changed": "Options changed in another session. Reopen the options flow.",
+      "invalid_stored_options": "Stored device or R410 Cover settings are invalid. Correct the options before continuing."
+    }
+  },
+  "selector": {
+    "model": {
+      "options": {
+        "p404": "P404 — 4-channel PWM dimmer",
+        "p210": "P210 — 2-channel PWM dimmer",
+        "r410": "R410 — 4-channel relay"
+      }
+    },
+    "group_mode": {
+      "options": {
+        "single": "Two independent dimmers",
+        "cct": "One dual color-temperature group"
+      }
+    },
+    "cover_mode": {
+      "options": {
+        "two_relay": "Two-relay: one relay each for open / close; stop triggers both",
+        "three_relay": "Three-relay: one relay each for open / stop / close"
+      }
+    }
   }
 }

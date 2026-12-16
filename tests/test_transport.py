@@ -694,7 +694,7 @@ async def test_close_cancels_pending(gateway, transport):
     await asyncio.sleep(0)
     await transport.close()
     results = await asyncio.gather(first, pending, return_exceptions=True)
-    assert all(isinstance(r, asyncio.CancelledError) for r in results)
+    assert all(isinstance(r, OfflineError) for r in results)
     with pytest.raises(OfflineError):
         await transport.submit(read(1, 4), poll=True)
     with pytest.raises(OfflineError):
@@ -960,7 +960,7 @@ async def test_close_cancels_reader_worker_and_pending_future(gateway):
     pending_future = transport._pending_response
     await transport.close()
     result = await asyncio.gather(request, return_exceptions=True)
-    assert isinstance(result[0], asyncio.CancelledError)
+    assert isinstance(result[0], OfflineError)
     assert reader_task is not None and reader_task.done()
     assert worker_task is not None and worker_task.done()
     assert pending_future is not None and pending_future.cancelled()
@@ -1216,7 +1216,7 @@ async def test_close_cancels_active_future_during_error_cleanup(
     async with asyncio.timeout(2):
         await entered_cleanup.wait()
         await transport.close()
-        with pytest.raises(asyncio.CancelledError):
+        with pytest.raises(OfflineError, match="closed"):
             await active
     assert transport._worker is None
     assert transport._reader_task is None
@@ -1350,7 +1350,7 @@ async def test_manual_rejects_scan_and_unload_cancels_active_manual(gateway, tra
         async with transport.exclusive():
             pytest.fail("Scan entered during manual transaction")
     await transport.close()
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(OfflineError, match="closed"):
         await manual
     assert not transport._maintenance
     assert not transport.connected
@@ -1386,3 +1386,20 @@ async def test_manual_bad_crc_is_sent_verbatim_and_s402_signature_is_rejected(
     with pytest.raises(TimeoutError):
         await transport.submit_manual(bad)
     assert gateway.requests == [bad]
+
+
+async def test_caller_cancellation_stays_cancelled_while_close_reports_offline(
+    gateway, transport
+):
+    gateway.block = True
+    first = asyncio.create_task(transport.submit(read(1, 4), poll=True))
+    await gateway.arrived.wait()
+    waiter = asyncio.create_task(transport.submit(write(2, 0x082A, 80)))
+    queued = asyncio.create_task(transport.submit(write(3, 0x082A, 80)))
+    await asyncio.sleep(0)
+    waiter.cancel()
+    await transport.close()
+    results = await asyncio.gather(first, waiter, queued, return_exceptions=True)
+    assert isinstance(results[0], OfflineError)
+    assert isinstance(results[1], asyncio.CancelledError)
+    assert isinstance(results[2], OfflineError)

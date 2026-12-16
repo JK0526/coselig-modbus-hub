@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -373,3 +374,20 @@ async def test_manual_websocket_at_poll_zero_and_error_results(
     monitored_hub.stopping = True
     await ws.send_json({"id": 5, **request})
     assert (await ws.receive_json())["error"]["code"] == "not_loaded"
+
+
+async def test_manual_websocket_reports_full_queue_clearly(ws, entry, monitored_hub):
+    monitored_hub.coordinator.gateway_available = True
+    monitored_hub.transport.submit_manual = AsyncMock(side_effect=asyncio.QueueFull)
+    await ws.send_json(
+        {
+            "id": 1,
+            "type": f"{DOMAIN}/monitor/manual",
+            "entry_id": entry.entry_id,
+            "hex": "01 03 08 2A 00 02",
+            "auto_crc": True,
+        }
+    )
+    error = (await ws.receive_json())["error"]
+    assert error["code"] == "queue_full"
+    assert "queue is full" in error["message"]

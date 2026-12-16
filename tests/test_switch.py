@@ -192,9 +192,6 @@ async def test_r410_native_registry_poll_zero_reload_options_rescan(
     assert diagnostics["gateway"]["host"] == "**REDACTED**"
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "communication"}
-    )
-    result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "polling"}
     )
     await hass.config_entries.options.async_configure(
@@ -206,9 +203,6 @@ async def test_r410_native_registry_poll_zero_reload_options_rescan(
     # Scanning only reports the existing R410; Add cannot remove or reconfigure it.
     result = await hass.config_entries.options.async_init(entry.entry_id)
     flow_id = result["flow_id"]
-    await hass.config_entries.options.async_configure(
-        flow_id, {"next_step_id": "device_management"}
-    )
     await hass.config_entries.options.async_configure(
         flow_id, {"next_step_id": "add_device"}
     )
@@ -226,7 +220,7 @@ async def test_r410_native_registry_poll_zero_reload_options_rescan(
         flow_id, {"next_step_id": "back_to_add_device"}
     )
     result = await hass.config_entries.options.async_configure(
-        flow_id, {"next_step_id": "back_to_device_management"}
+        flow_id, {"next_step_id": "back_to_options"}
     )
     result = await hass.config_entries.options.async_configure(
         flow_id, {"next_step_id": "manage_devices"}

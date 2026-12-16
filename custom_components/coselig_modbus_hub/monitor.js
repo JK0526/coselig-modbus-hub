@@ -303,7 +303,10 @@ class CoseligModbusMonitor extends HTMLElement {
       });
       if (generation === this._generation) get("#error").textContent = "";
     } catch (error) {
-      if (generation === this._generation) this._error(error);
+      if (generation === this._generation) {
+        const zh = (this._hass?.locale?.language || this._hass?.language || "zh").toLowerCase().startsWith("zh");
+        this._error(error?.code === "queue_full" ? (zh ? "指令佇列已滿，請稍後再試。" : "Command queue is full; try again shortly.") : error);
+      }
     } finally {
       this._manualPending = false;
       if (this.isConnected) this._renderManual();
@@ -358,7 +361,7 @@ class CoseligModbusMonitor extends HTMLElement {
     if (Number(snapshot.poll_interval) === 0) {
       button.textContent = "輪詢已由設定停用";
       button.disabled = true;
-      state.textContent = "設定停用";
+      state.textContent = "設定停用（可在整合「輪詢設定」修改）";
       return;
     }
     const paused = Boolean(snapshot.runtime_poll_paused);

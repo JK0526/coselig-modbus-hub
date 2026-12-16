@@ -210,7 +210,7 @@ test('runtime Poll control follows each selected gateway and never aliases trace
     runtime_poll_paused: false, polling_state: 'disabled' });
   assert.equal(pollButton.textContent, '輪詢已由設定停用');
   assert.equal(pollButton.disabled, true);
-  assert.equal(h.panel.shadowRoot.querySelector('#gateway-poll-state').textContent, '設定停用');
+  assert.equal(h.panel.shadowRoot.querySelector('#gateway-poll-state').textContent, '設定停用（可在整合「輪詢設定」修改）');
   assert.equal(h.panel.shadowRoot.querySelector('#gateway-poll').textContent, '設定停用');
   assert.equal(h.calls.filter((call) => call.type.endsWith('/poll')).length, 1);
 });

@@ -718,7 +718,7 @@ async def test_native_model_edit_reloads_without_losing_group_a_identity(
     manager = hass.config_entries.options
     result = await manager.async_init(entry.entry_id)
     flow_id = result["flow_id"]
-    for step in ("device_management", "manage_devices"):
+    for step in ("manage_devices",):
         result = await manager.async_configure(flow_id, {"next_step_id": step})
     result = await manager.async_configure(flow_id, {"device": "modbus:62"})
     result = await manager.async_configure(flow_id, {"next_step_id": "edit_model"})
