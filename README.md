@@ -2,9 +2,9 @@
 
 將 Coselig P404、P210、R410 與 S402，透過 RS485 → TCP Gateway 原生整合進 Home Assistant。整合建立原生 Light／Switch／Event 與 Device，使用 Home Assistant Config Flow 設定，無需 MQTT、Node-RED 或 YAML，並內建管理員限定的 Modbus Monitor。
 
-目前穩定版本：**v1.6.5**。Config Entry schema 維持 **2.1**。R410 Cover 硬體驗收與 device-oriented Options Flow 實機驗證已於先前版本通過；100+ circuits 的大型實體部署壓力測試未直接進行。
+目前穩定版本：**v1.6.6**。Config Entry schema 維持 **2.1**。R410 Cover 硬體驗收與 device-oriented Options Flow 實機驗證已於先前版本通過；100+ circuits 的大型實體部署壓力測試未直接進行。
 
-測試版 **v1.6.6-beta.1**（Pre-release，待實機驗收）：精簡設定選單、改善掃描結果與窗簾設定、補齊翻譯並加入數項穩定性修正。需在 HACS 啟用預發布版本才會取得。請參考 [beta.1 發布說明](docs/v1.6.6-beta.1-release-notes.md)。
+v1.6.6 精簡設定選單、改善掃描結果與窗簾設定、補齊翻譯，並加入五項穩定性修正。請參考 [v1.6.6 發布說明](docs/v1.6.6-release-notes.md)。
 
 ## 功能特色
 
@@ -140,11 +140,12 @@ Backend TraceBuffer 保留最多 **200 筆**，目前頁面另暫存最多 **100
 
 ## 更新
 
-HACS 可透過一般更新取得穩定版 **v1.6.5**。安裝後請重新啟動 Home Assistant 並重新整理 Monitor 頁面。Config Entry schema 維持 2.1，既有設定可直接沿用。請參考 [v1.6.5 發布說明](docs/v1.6.5-release-notes.md)與 [CHANGELOG](CHANGELOG.md)。
+HACS 可透過一般更新取得穩定版 **v1.6.6**。安裝後請重新啟動 Home Assistant 並重新整理 Monitor 頁面。Config Entry schema 維持 2.1，既有設定可直接沿用。請參考 [v1.6.6 發布說明](docs/v1.6.6-release-notes.md)與 [CHANGELOG](CHANGELOG.md)。
 
 ## 開發與驗收文件
 
 - [開發與維護指南](docs/development.md)
+- [v1.6.6 Release Notes](docs/v1.6.6-release-notes.md)
 - [v1.6.6-beta.1 Release Notes](docs/v1.6.6-beta.1-release-notes.md)
 - [v1.6.5 Release Notes](docs/v1.6.5-release-notes.md)
 - [v1.6.4 Release Notes](docs/v1.6.4-release-notes.md)
